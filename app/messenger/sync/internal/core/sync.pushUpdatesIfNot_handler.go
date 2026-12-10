@@ -10,15 +10,34 @@
 package core
 
 import (
+	"slices"
+
 	"github.com/teamgram/proto/mtproto"
+	"github.com/teamgram/teamgram-server/app/interface/session/session"
 	"github.com/teamgram/teamgram-server/app/messenger/sync/sync"
+	"github.com/teamgram/teamgram-server/app/service/status/status"
 )
 
 // SyncPushUpdatesIfNot
 // sync.pushUpdatesIfNot user_id:long excludes:Vector<int64> updates:Updates = Void;
 func (c *SyncCore) SyncPushUpdatesIfNot(in *sync.TLSyncPushUpdatesIfNot) (*mtproto.Void, error) {
-	// TODO: not impl
-	c.Logger.Errorf("sync.pushUpdatesIfNot - error: method SyncPushUpdatesIfNot not impl")
-
-	return nil, mtproto.ErrMethodNotImpl
+	sessions, err := c.svcCtx.Dao.StatusClient.StatusGetUserOnlineSessions(c.ctx, &status.TLStatusGetUserOnlineSessions{
+		UserId: in.GetUserId(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, online := range sessions.GetUserSessions() {
+		if slices.Contains(in.GetExcludes(), online.GetPermAuthKeyId()) ||
+			slices.Contains(in.GetExcludes(), online.GetAuthKeyId()) {
+			continue
+		}
+		if err := c.svcCtx.Dao.PushUpdatesToSession(c.ctx, online.GetGateway(), &session.TLSessionPushUpdatesData{
+			PermAuthKeyId: online.GetAuthKeyId(),
+			Updates:       in.GetUpdates(),
+		}); err != nil {
+			return nil, err
+		}
+	}
+	return mtproto.EmptyVoid, nil
 }
