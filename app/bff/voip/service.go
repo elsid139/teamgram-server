@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/netip"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -20,9 +21,10 @@ import (
 
 // Config enables one-to-one calls on a single BFF instance.
 type Config struct {
-	AllowVideo bool   `json:",optional"`
-	TURNIP     string `json:",optional"`
-	TURNPort   int32  `json:",optional"`
+	AllowVideo          bool `json:",optional"`
+	TURNIP              string
+	TURNPort            int32
+	TURNCredentialsFile string
 }
 
 type usersClient interface {
@@ -68,16 +70,17 @@ func New(c Config, users usersClient, updates updatesClient) (*Server, error) {
 		config: c, users: users, updates: updates,
 		calls: make(map[int64]*call), active: make(map[int64]*call), requests: make(map[requestKey]*call),
 	}
-	if c.TURNIP == "" {
-		return s, nil
-	}
 	ip, err := netip.ParseAddr(c.TURNIP)
 	if err != nil || !ip.Is4() || ip.IsUnspecified() || ip.IsMulticast() || c.TURNPort < 1 || c.TURNPort > 65535 {
 		return nil, fmt.Errorf("invalid one-to-one call TURN endpoint")
 	}
-	username, password := os.Getenv("TEAMGRAM_CALL_TURN_USERNAME"), os.Getenv("TEAMGRAM_CALL_TURN_PASSWORD")
-	if username == "" || password == "" {
-		return nil, fmt.Errorf("one-to-one calls TURN credentials are required")
+	credentials, err := os.ReadFile(c.TURNCredentialsFile)
+	if err != nil {
+		return nil, fmt.Errorf("cannot read the one-to-one call TURN credential file")
+	}
+	username, password, ok := strings.Cut(strings.TrimSpace(string(credentials)), ":")
+	if !ok || username == "" || password == "" || strings.ContainsAny(username+password, "\r\n") {
+		return nil, fmt.Errorf("invalid one-to-one call TURN credentials")
 	}
 	s.relay = mtproto.MakeTLPhoneConnectionWebrtc(&mtproto.PhoneConnection{
 		Id: 1, Ip: ip.String(), Port: c.TURNPort, Stun: true, Turn: true, Username: username, Password: password,

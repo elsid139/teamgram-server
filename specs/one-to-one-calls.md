@@ -7,6 +7,9 @@ On a single BFF instance, add the following setting to its configuration:
 ```yaml
 OneToOneCalls:
   AllowVideo: false
+  TURNIP: "192.0.2.1"
+  TURNPort: 3478
+  TURNCredentialsFile: "/run/secrets/teamgram-turn"
 ```
 
 In the session service, add these routes to `BFFProxyClients.IDMap` using the name of the configured BFF:
@@ -18,4 +21,4 @@ In the session service, add these routes to `BFFProxyClients.IDMap` using the na
 
 Set `AllowVideo: true` to allow video calls. The service keeps call state in memory. Restarting the BFF ends its in-progress calls, and this configuration requires a single BFF instance. Both users must be online to receive call updates.
 
-Peer-to-peer media is available when both users' privacy rules and client protocols allow it. For networks that need a relay, configure `TURNIP` and `TURNPort` under `OneToOneCalls` and pass the credentials for a dedicated TURN account to the BFF in `TEAMGRAM_CALL_TURN_USERNAME` and `TEAMGRAM_CALL_TURN_PASSWORD`. The endpoint must be reachable by both clients.
+Peer-to-peer media is available when both users' privacy rules and client protocols allow it. The iOS client requires at least one advertised connection endpoint even for peer-to-peer calls. Configure a TURN relay reachable by both clients. Mount a read-only secret file containing one `username:password` line for a dedicated TURN account. Restrict the relay and its peers to the network intended for calls.

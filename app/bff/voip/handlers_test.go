@@ -5,6 +5,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"math/big"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/teamgram/proto/mtproto"
@@ -63,15 +65,27 @@ func actorContext(t *testing.T, user, key int64) context.Context {
 	return grpcmd.NewIncomingContext(context.Background(), md)
 }
 
+func newTestServer(t *testing.T, video bool, updates *testUpdates) *Server {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "turn")
+	if err := os.WriteFile(path, []byte("test-user:fixture-password"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(Config{
+		AllowVideo: video, TURNIP: "192.0.2.1", TURNPort: 3478, TURNCredentialsFile: path,
+	}, testUsers{}, updates)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
 func TestDHConfig(t *testing.T) {
 	if len(dhPrime) != 256 || !new(big.Int).SetBytes(dhPrime).ProbablyPrime(32) ||
 		!new(big.Int).Rsh(new(big.Int).SetBytes(dhPrime), 1).ProbablyPrime(32) {
 		t.Fatal("expected the 2048-bit MTProto safe prime")
 	}
-	s, err := New(Config{}, testUsers{}, &testUpdates{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	s := newTestServer(t, false, &testUpdates{})
 	ctx := actorContext(t, 101, 11)
 	cfg, err := s.MessagesGetDhConfig(ctx, &mtproto.TLMessagesGetDhConfig{RandomLength: 256})
 	if err != nil || cfg.GetG() != 3 || len(cfg.GetRandom()) != 256 || !bytes.Equal(cfg.GetP(), dhPrime) {
@@ -93,10 +107,7 @@ func TestCallLifecycle(t *testing.T) {
 	}{{"audio", false}, {"video", true}} {
 		t.Run(tc.name, func(t *testing.T) {
 			updates := &testUpdates{}
-			s, err := New(Config{AllowVideo: tc.video}, testUsers{}, updates)
-			if err != nil {
-				t.Fatal(err)
-			}
+			s := newTestServer(t, tc.video, updates)
 			caller, callee := actorContext(t, 101, 11), actorContext(t, 102, 12)
 			stranger, otherCallee := actorContext(t, 103, 13), actorContext(t, 102, 14)
 			protocol := &mtproto.PhoneCallProtocol{MinLayer: 65, MaxLayer: 92, UdpP2P: true, LibraryVersions: []string{"2.4.4"}}
@@ -134,7 +145,8 @@ func TestCallLifecycle(t *testing.T) {
 				t.Fatalf("second callee device accepted an already owned call: %v", err)
 			}
 			confirmed, err := s.PhoneConfirmCall(caller, &mtproto.TLPhoneConfirmCall{Peer: peer, GA: ga, KeyFingerprint: 99, Protocol: protocol})
-			if err != nil || !confirmed.GetPhoneCall().GetP2PAllowed() || !bytes.Equal(confirmed.GetPhoneCall().GetGAOrB(), gb) {
+			if err != nil || !confirmed.GetPhoneCall().GetP2PAllowed() || !bytes.Equal(confirmed.GetPhoneCall().GetGAOrB(), gb) ||
+				len(confirmed.GetPhoneCall().GetConnections()) != 1 || !confirmed.GetPhoneCall().Connections[0].GetTurn() {
 				t.Fatalf("confirmation failed: %v", err)
 			}
 			last := updates.sent[len(updates.sent)-1]

@@ -188,9 +188,6 @@ func (s *Server) PhoneAcceptCall(ctx context.Context, in *mtproto.TLPhoneAcceptC
 		if err != nil {
 			return nil, err
 		}
-		if !(c.allowP2P && protocol.UdpP2P) && s.relay == nil {
-			return nil, mtproto.ErrCallProtocolFlagsInvalid
-		}
 		c.callee, c.state, c.gb, c.protocol = actor, accepted, bytes.Clone(in.GetGB()), protocol
 		c.expires.Store(time.Now().Add(60 * time.Second).Unix())
 		logx.WithContext(ctx).Infof("one-to-one call accepted id=%d video=%t", c.id, c.video)
@@ -231,9 +228,6 @@ func (s *Server) PhoneConfirmCall(ctx context.Context, in *mtproto.TLPhoneConfir
 		protocol, err := negotiate(c.protocol, in.GetProtocol())
 		if err != nil {
 			return nil, err
-		}
-		if !(c.allowP2P && protocol.UdpP2P) && s.relay == nil {
-			return nil, mtproto.ErrCallProtocolFlagsInvalid
 		}
 		now := time.Now()
 		c.state, c.ga, c.fingerprint, c.start, c.protocol = confirmed, bytes.Clone(in.GetGA()), in.GetKeyFingerprint(), int32(now.Unix()), protocol
