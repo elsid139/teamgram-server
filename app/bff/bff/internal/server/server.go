@@ -21,6 +21,8 @@ package server
 import (
 	"flag"
 
+	kafka "github.com/teamgram/marmota/pkg/mq"
+	"github.com/teamgram/marmota/pkg/net/rpcx"
 	"github.com/teamgram/proto/mtproto"
 	account_helper "github.com/teamgram/teamgram-server/app/bff/account"
 	authorization_helper "github.com/teamgram/teamgram-server/app/bff/authorization"
@@ -49,7 +51,10 @@ import (
 	userchannelprofileshelper "github.com/teamgram/teamgram-server/app/bff/userchannelprofiles"
 	usernames_helper "github.com/teamgram/teamgram-server/app/bff/usernames"
 	users_helper "github.com/teamgram/teamgram-server/app/bff/users"
+	"github.com/teamgram/teamgram-server/app/bff/voip"
 	webbrowserhelper "github.com/teamgram/teamgram-server/app/bff/webbrowser"
+	syncclient "github.com/teamgram/teamgram-server/app/messenger/sync/client"
+	userclient "github.com/teamgram/teamgram-server/app/service/biz/user/client"
 
 	"github.com/zeromicro/go-zero/core/conf"
 	"github.com/zeromicro/go-zero/core/logx"
@@ -72,10 +77,24 @@ func (s *Server) Initialize() error {
 	conf.MustLoad(*configFile, &c)
 
 	logx.Infov(c)
+	var calls *voip.Server
+	if c.OneToOneCalls != nil {
+		var err error
+		calls, err = voip.New(*c.OneToOneCalls,
+			userclient.NewUserClient(rpcx.GetCachedRpcClient(c.BizServiceClient)),
+			syncclient.NewSyncMqClient(kafka.MustKafkaProducer(c.SyncClient)))
+		if err != nil {
+			return err
+		}
+	}
 	// ctx := svc.NewServiceContext(c)
 	// s.grpcSrv = grpc.New(ctx, c.RpcServerConf)
 
 	s.grpcSrv = zrpc.MustNewServer(c.RpcServerConf, func(grpcServer *grpc.Server) {
+		if calls != nil {
+			mtproto.RegisterRPCVoipCallsServer(grpcServer, calls)
+			mtproto.RegisterRPCSecretChatsServer(grpcServer, calls)
+		}
 		// tos_helper
 		mtproto.RegisterRPCTosServer(
 			grpcServer,

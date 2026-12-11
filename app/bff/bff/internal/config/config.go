@@ -20,6 +20,7 @@ package config
 
 import (
 	kafka "github.com/teamgram/marmota/pkg/mq"
+	"github.com/teamgram/teamgram-server/app/bff/voip"
 	"github.com/teamgram/teamgram-server/pkg/code/conf"
 	"github.com/zeromicro/go-zero/core/stores/kv"
 	"github.com/zeromicro/go-zero/zrpc"
@@ -37,6 +38,7 @@ type Config struct {
 	SyncClient                *kafka.KafkaProducerConf
 	DfsClient                 zrpc.RpcClientConf
 	StatusClient              zrpc.RpcClientConf
+	OneToOneCalls             *voip.Config               `json:",optional"`
 	SignInServiceNotification []conf.MessageEntityConfig `json:",optional"`
 	SignInMessage             []conf.MessageEntityConfig `json:",optional"`
 }
